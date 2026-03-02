@@ -1,6 +1,69 @@
 # CLAUDE.md
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This is a Roblox project. **Rojo syncs code from `src/` into Studio.**
+The filesystem is the single source of truth for all code.
+
+The Roblox Studio MCP server is ALSO connected. It edits the live Studio
+data model directly, and those edits are NOT written back to disk — so any
+MCP edit to a Rojo-managed script is invisible to git and gets overwritten
+the next time Rojo syncs. Respect the boundary below.
+
+## The boundary (most important section)
+
+**Code → files only.** Every Script / LocalScript / ModuleScript belongs to
+Rojo. When asked to write or change code:
+
+- Edit `.luau` files under `src/` using your file-editing tools.
+- Let Rojo carry the change into Studio. Do NOT apply it in Studio yourself.
+- NEVER use the MCP `multi_edit` (or any script-writing) tool on instances
+  inside the Rojo-synced folders:
+    - `ServerScriptService.Server`
+    - `ReplicatedStorage.Shared`
+    - `StarterPlayer.StarterPlayerScripts.Client`
+- Reading via `script_read` / `script_grep` / `script_search` is fine.
+  Reading is safe; writing into a synced container is not.
+
+**Runtime / place content → MCP only.** Use the MCP tools for things that
+have no representation in `src/`:
+
+- Exploring the data model (`search_game_tree`, `inspect_instance`,
+  `explore_subagent`).
+- Running throwaway/experimental Luau (`execute_luau`).
+- Playtesting and inspection (`start_stop_play`, `console_output`,
+  `screen_capture`, `playtest_subagent`, input simulation).
+- Generating assets (`generate_mesh`, `generate_material`,
+  `generate_procedural_model`, `insert_from_creator_store`).
+- Building / arranging Workspace geometry.
+
+**Quick test for which tool to use:** Should this change survive a Rojo
+reconnect and live in git? → it's a FILE edit. Is it runtime, visual,
+experimental, or asset generation? → it's MCP.
+
+## Source layout
+
+| Folder        | Syncs to                                      | Holds                  |
+| ------------- | --------------------------------------------- | ---------------------- |
+| `src/server`  | `ServerScriptService.Server`                  | server Scripts/modules |
+| `src/client`  | `StarterPlayer.StarterPlayerScripts.Client`   | client LocalScripts    |
+| `src/shared`  | `ReplicatedStorage.Shared`                    | shared ModuleScripts   |
+| `src/shared/Config` | `ReplicatedStorage.Shared.Config`        | data-driven config ModuleScripts (`CreatureConfig`, `RarityConfig`, etc.) |
+
+Note: Workspace is deliberately NOT in the Rojo project tree. That's the
+space MCP works in freely without Rojo trying to overwrite it.
+
+## File naming (Rojo conventions)
+
+- `*.server.luau`  → Script
+- `*.client.luau`  → LocalScript
+- `*.luau`         → ModuleScript
+- `init.luau` in a folder makes that folder become the script itself.
+
+## Workflow reminders
+
+- Keep `rojo serve` running and connected in Studio while coding.
+- After generating assets or building geometry via MCP, SAVE the place
+  (File → Save) — those instances live in the `.rbxl`, not in `src/`.
 
 ## Project
 
