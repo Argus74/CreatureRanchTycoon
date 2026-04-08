@@ -18,7 +18,7 @@
 - [x] Initialize Rojo project + Git repo; commit the empty structure
 - [x] Set folder conventions (`ServerScriptService`, `ReplicatedStorage/Shared`, `ReplicatedStorage/Config`)
 - [x] Add Luau LSP / type-checking to the editor; enable strict mode where practical
-- [ ] Create config ModuleScripts and populate from the spreadsheet: `CreatureConfig`, `RarityConfig`, `StationConfig`, `EggConfig`, `RebirthConfig`, `TuningConfig` (global rates)
+- [x] Create config ModuleScripts and populate from the spreadsheet: `CreatureConfig`, `RarityConfig`, `StationConfig`, `EggConfig`, `RebirthConfig`, `TuningConfig` (global rates)
 
 **Persistence (do not skip or shortcut)**
 - [ ] Integrate a session-locked datastore wrapper (ProfileService or equivalent)
