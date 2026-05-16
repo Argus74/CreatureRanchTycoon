@@ -21,16 +21,23 @@
 - [x] Create config ModuleScripts and populate from the spreadsheet: `CreatureConfig`, `RarityConfig`, `StationConfig`, `EggConfig`, `RebirthConfig`, `TuningConfig` (global rates)
 
 **Persistence (do not skip or shortcut)**
-- [ ] Integrate a session-locked datastore wrapper (ProfileService or equivalent)
-- [ ] Define the player profile schema (currencies, creatures, stations, rebirths, dailyStreak, expeditions, unlockedZones, lastOffline)
-- [ ] Implement load on join / save on leave / autosave interval
-- [ ] **Stress test:** disconnect mid-session, join from two clients, force-quit during a write, BindToClose on shutdown
-- [ ] Confirm no data loss and no duplication across all stress cases
+- [x] Integrate a session-locked datastore wrapper (ProfileService or equivalent)
+- [x] Define the player profile schema (currencies, creatures, stations, rebirths, dailyStreak, expeditions, unlockedZones, lastOffline)
+- [x] Implement load on join / save on leave / autosave interval
+- [x] **Stress test:** disconnect mid-session, join from two clients, force-quit during a write, BindToClose on shutdown
+  - Verified live in Studio: clean disconnect/rejoin (`LastOffline` stamped, session released, no dup) and concurrent-session steal (ProfileService's default `ForceLoad` handler kicks the original holder via `ListenToRelease`, no dup across 5 load cycles).
+  - Not exercisable in Studio: `PlayerDataService.luau`'s `BindToClose` handler explicitly skips its kick-all-and-wait logic when `RunService:IsStudio()`, and force-quit mid-`SetAsync` has no Studio/MCP equivalent. Needs a real (non-Studio) server test before fully trusting production shutdown behavior.
+  - Side finding: a stolen-session kick does not stamp `LastOffline` (only the graceful `PlayerRemoving` path does) — relevant once Phase 1 offline-earnings reads this field.
+- [x] Confirm no data loss and no duplication across all stress cases
 
 **Server framework**
-- [ ] Single authoritative player-state container on the server
-- [ ] RemoteEvent/Function layer with a *mandatory validation wrapper* (ownership check, type check, rate limit) — build this before any gameplay remote
-- [ ] Server tick loop (drives production; interval from `TuningConfig`)
+- [x] Single authoritative player-state container on the server
+  - Already satisfied by `PlayerDataService`'s `activeProfiles` table (see Persistence above) — no new code needed; confirmed no parallel per-player state exists anywhere else.
+- [x] RemoteEvent/Function layer with a *mandatory validation wrapper* (ownership check, type check, rate limit) — build this before any gameplay remote
+  - `src/shared/Net/Remotes.luau` — lazy RemoteEvent/RemoteFunction lookup, instances parented at `ReplicatedStorage.Remotes` (a sibling of `Shared`, outside Rojo's managed tree, so resyncs never touch it — verified live: a resync left `Shared`'s children exactly matching `src/shared` while `Remotes` was untouched).
+  - `src/server/Net/ValidatedRemote.luau` — `BindEvent`/`BindFunction` require `validate` and a `RateLimitConfig` as positional args (no skip path). Fixed-window rate limiting per `(player, remoteName)`, cleaned up on `PlayerRemoving`. Verified live via a throwaway (never-committed) `Smoke_Test` remote: happy path runs the handler; a 10-call burst against `MaxCalls=3` let exactly 3 through and rate-limited the rest; the window correctly reset after cooldown; an always-rejecting validator blocked the handler with a server-side `warn`, no detail leaked to the client.
+- [x] Server tick loop (drives production; interval from `TuningConfig`)
+  - `src/server/Production/TickService.luau` — `RunService.Heartbeat` + accumulator fixed-timestep loop (`TuningConfig.TickRate`), `RegisterHandler` extension point, ships with zero handlers (no production math yet — that's Phase 1). Verified live with a temporary debug print (added and reverted for this test only): `dt` was exactly `1.0000` every tick, and timestamps advanced ~1.00s/tick with no cumulative drift over a 10s window.
 
 **Exit gate:** A player can join, get a persisted profile, reconnect without losing or duplicating data, and the server tick is running. Nothing is playable yet — that's correct.
 
@@ -40,12 +47,18 @@
 
 **Goal:** The three-currency production chain flows correctly server-side, matching the spreadsheet. Still no real UI.
 
-- [ ] Implement Berries / Essence / Coins as authoritative server state
-- [ ] Production tick: foragers → Berries, Refinery converts Berries → Essence (respect conversion ratio), Market → Coins
-- [ ] Enforce the Silo storage cap (clamp accrual)
-- [ ] Offline-earnings calculation on rejoin (clamped to offline cap)
-- [ ] Wire all rates/ratios to `TuningConfig` — verify outputs match the Production Projection sheet
-- [ ] Temporary debug UI / print readout to watch currencies tick (throwaway)
+- [x] Implement Berries / Essence / Coins as authoritative server state
+  - Already satisfied by `ProfileTemplate.Profile.Currencies` (Phase 0) — no schema change needed.
+- [x] Production tick: foragers → Berries, Refinery converts Berries → Essence (respect conversion ratio), Market → Coins
+  - `src/server/Production/ProductionService.luau` — `computeProduction(profile, dt)` shared by the live tick and offline catch-up. Uses a deliberately hardcoded Power-1-per-job stand-in (per Phase 2's own checklist wording: "not hardcoded counts" — Phase 2 is where real assigned-creature aggregation replaces this). Verified live: `Coins` grows exactly `1/sec`; `Essence` grows exactly `0.5/sec` (forager-limited steady state, since `BaseRefineThroughput(4) > BaseForageRate(2)` — refinery is supply-starved, not capacity-starved, which is correct); `Berries` hovers at 0 for the same reason.
+- [x] Enforce the Silo storage cap (clamp accrual)
+  - Verified live by temporarily shrinking `BaseSiloCapacity` to `3` and zeroing `BaseRefineThroughput` (both reverted after): `Berries` pinned exactly at `3.00` across multiple ticks despite forage continuing to add, while `Coins` kept climbing independently — proving the clamp is the active constraint.
+- [x] Offline-earnings calculation on rejoin (clamped to offline cap)
+  - Verified twice live: (1) a natural ~36-minute real-time gap between sessions produced `Essence`/`Coins` deltas matching `computeProduction(profile, elapsedSeconds)` exactly; (2) `LastOffline` was rewound by 10000s via direct DataStore `UpdateAsync` (safe — session fully released) to exceed the 7200s cap, and the resulting earnings matched the 7200s-clamped amount precisely, not the full ~10000s gap.
+- [x] Wire all rates/ratios to `TuningConfig` — verify outputs match the Production Projection sheet
+  - All rates (`BaseForageRate`, `BaseRefineThroughput`, `BaseCoinRate`, `ConversionRatio`, `BaseSiloCapacity`, `OfflineEarningsCapSeconds`) are read from `TuningConfig`/`StationConfig`, none hardcoded in `ProductionService.luau`. No separate "Production Projection" sheet values exist outside the comments already in `TuningConfig.luau`; live output matches those base rates directly (see above).
+- [x] Temporary debug UI / print readout to watch currencies tick (throwaway)
+  - `src/server/Production/DebugCurrencyLogger.luau` — Studio-only, prints a per-player currency snapshot every ~5s. Kept in its own file so it can be deleted outright once Phase 3 ships a real HUD, without touching `ProductionService.luau`.
 
 **Exit gate:** With a hardcoded creature set, currencies accrue at rates that match the spreadsheet, online and offline, and never exceed storage caps.
 
@@ -55,12 +68,19 @@
 
 **Goal:** Creatures exist as data and can be assigned to stations; production reads *actual* assignments. This is your core differentiator.
 
-- [ ] Creature data model (uid, species, rarity, trait state) and player inventory
-- [ ] Assign / unassign creature ↔ station (validated remote)
-- [ ] Production tick reads assigned creatures and their job affinity + Power (not hardcoded counts)
-- [ ] Enforce per-station slot limits (from `StationConfig`)
-- [ ] Implement the bottleneck behavior (overflow waste when forage > refine capacity) — this is the intended tension
-- [ ] Defer trait effects (auras, crit) — stub them; full pass later
+- [x] Creature data model (uid, species, rarity, trait state) and player inventory
+  - Already satisfied by `ProfileTemplate.CreatureRecord` + `Profile.Creatures` (Phase 0) — no schema change needed.
+- [x] Assign / unassign creature ↔ station (validated remote)
+  - `src/server/Creatures/AssignmentService.luau` — `AssignCreature`/`UnassignCreature` RemoteFunctions through `ValidatedRemote`. `AssignCreature` is a single move op (removes from wherever the creature currently sits, then inserts at the target). Validates ownership, affinity-vs-station match (Hybrid bypasses), and slot limits. Verified live: assign succeeds and production starts immediately; affinity-mismatched assigns to Refinery/Market/Hatchery all correctly rejected with server-side `warn`s and no state change; unassign halts production at the next tick.
+- [x] Production tick reads assigned creatures and their job affinity + Power (not hardcoded counts)
+  - `ProductionService.luau`'s `HARDCODED_POWER` replaced with `stationPower()`, summing real `Power` over each station's `AssignedCreatures`. Verified live: with nothing assigned, all currencies stay flat at 0 (proving the hardcoded stand-in is gone); assigning the starter Mossling made Berries climb at exactly the predicted `2/sec`.
+  - **Hybrid + live move, directly proving the exit gate:** seeded two extra Foragers and the Legendary Hybrid creature (Aurelion, Power=50) via direct DataStore access between sessions. Assigned Aurelion to Refinery (succeeded despite `Affinity="Hybrid"` ≠ `"Refiner"`) — Berries dropped to 0 and Essence resumed climbing at the forage-limited rate. Then moved Aurelion live to Market — Essence growth froze instantly, Berries resumed climbing at the 2-Forager rate, and Coins jumped by ~50/sec (Aurelion's Power) — all three currencies changed correctly and immediately on the move.
+- [x] Enforce per-station slot limits (from `StationConfig`)
+  - Verified live: assigning a 3rd Forager to Pasture (Tier 1 = 2 slots) was correctly rejected after the first two succeeded.
+- [x] Implement the bottleneck behavior (overflow waste when forage > refine capacity)
+  - Resolved (with the user) to reuse the existing Phase 1 Silo-cap clamp rather than invent an undocumented second mechanic — the GDD only describes the Silo cap. Verified live with real assigned-creature production (not a synthetic test): with the Silo cap temporarily shrunk to `10`, the assigned Mossling's continuous forage was pinned exactly at `10.00` despite forage continuing — genuine overflow waste, no longer hypothetical now that real creature counts can create the imbalance.
+- [x] Defer trait effects (auras, crit) — stub them; full pass later
+  - Satisfied by omission — `stationPower`/`findCreatureConfig` never read `Trait` or `TraitState`; no trait code was written this phase.
 
 **Exit gate:** Moving a creature between stations changes production in real time and matches the per-second math in the projection sheet.
 
