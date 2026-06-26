@@ -12,9 +12,9 @@ local HttpService = game:GetService("HttpService")
 
 local ProfileService = require(script.Parent.Parent.Vendor.ProfileService)
 local ProfileTemplate = require(script.Parent.ProfileTemplate)
-local CreatureConfig = require(
-	game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("CreatureConfig")
-)
+local Config = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config")
+local CreatureConfig = require(Config:WaitForChild("CreatureConfig"))
+local EggConfig = require(Config:WaitForChild("EggConfig"))
 
 type Profile = ProfileTemplate.Profile
 
@@ -48,6 +48,17 @@ local function grantStarterCreatureIfNew(profile: any)
 		Rarity = starter.Rarity,
 		TraitState = {},
 	}
+
+	-- Onboarding (GDD §12, 0:00): the starter creature is auto-assigned, not just granted.
+	-- This is a trusted server-internal grant, not a client intent, so it bypasses
+	-- AssignmentService's validated remote entirely.
+	table.insert(data.Stations.Pasture.AssignedCreatures, uid)
+
+	-- Bootstrap fix: without a Refiner, a fresh player has no way to ever produce Essence
+	-- (Refinery output is 0 with nothing assigned to it), so hatching -- the only way to
+	-- get a second creature -- would be permanently unaffordable. Grant exactly enough for
+	-- one Basic Egg; HatcheryService guarantees that specific first hatch yields a Refiner.
+	data.Currencies.Essence = EggConfig.BasicEgg.CostEssence
 end
 
 local function onPlayerAdded(player: Player)

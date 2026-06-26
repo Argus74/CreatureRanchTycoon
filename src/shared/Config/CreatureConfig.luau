@@ -21,6 +21,9 @@ export type CreatureEntry = {
 	Unit: ProductionUnit,
 	TradeValue: number,
 	IsStarter: boolean,
+	-- Optional override for the 3D display model looked up in ReplicatedStorage.CreatureModels;
+	-- defaults to Name. Lets two species share one model.
+	ModelName: string?,
 }
 
 local CreatureConfig: { CreatureEntry } = {

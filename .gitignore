@@ -25,3 +25,5 @@ Thumbs.db
 # NOTE: This intentionally does NOT ignore *.rbxmx, so MCP-generated assets
 # you export (e.g. into an `assets/` folder) CAN be committed and version-
 # controlled. Keep those exports under a dedicated folder like `assets/`.
+# --- Claude Code machine-local settings ---
+.claude/settings.local.json

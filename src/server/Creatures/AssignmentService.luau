@@ -13,6 +13,8 @@ type CreatureEntry = CreatureConfig.CreatureEntry
 local PlayerDataService = require(script.Parent.Parent.PlayerData.PlayerDataService)
 local ProfileTemplate = require(script.Parent.Parent.PlayerData.ProfileTemplate)
 local ValidatedRemote = require(script.Parent.Parent.Net.ValidatedRemote)
+local PlotService = require(script.Parent.Parent.Plots.PlotService)
+local CreatureDisplayService = require(script.Parent.Parent.Plots.CreatureDisplayService)
 
 type Profile = ProfileTemplate.Profile
 
@@ -117,6 +119,14 @@ function AssignmentService.Init()
 			end
 			removeFromAllStations(profile, sanitized.uid)
 			table.insert(profile.Stations[sanitized.stationName].AssignedCreatures, sanitized.uid)
+
+			-- An assign can also be a move (removeFromAllStations above), so refresh every
+			-- assignable station's display rather than tracking which one it left.
+			local plot = PlotService.GetPlot(player)
+			if plot then
+				CreatureDisplayService.RefreshAssignable(plot, profile)
+			end
+
 			return true
 		end
 	)
@@ -131,6 +141,12 @@ function AssignmentService.Init()
 				return false
 			end
 			removeFromAllStations(profile, sanitized.uid)
+
+			local plot = PlotService.GetPlot(player)
+			if plot then
+				CreatureDisplayService.RefreshAssignable(plot, profile)
+			end
+
 			return true
 		end
 	)

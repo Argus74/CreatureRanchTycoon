@@ -90,12 +90,19 @@
 
 **Goal:** The full core loop is playable end to end, even if ugly. **This is the make-or-break gate.**
 
-- [ ] Station upgrade system driven by the geometric cost curve (`StationConfig`)
-- [ ] Apply per-tier effects (output multiplier, slot increases)
-- [ ] Hatchery: spend Essence → roll against the rarity odds (`EggConfig`/`RarityConfig`) → grant creature
-- [ ] Verify hatch odds match the spreadsheet (run a few thousand simulated rolls, check distribution)
-- [ ] Crude functional UI for: currencies, hatch button, station upgrade buttons, creature assignment
-- [ ] First-time-user flow: spawn with free Mossling auto-assigned
+- [x] Station upgrade system driven by the geometric cost curve (`StationConfig`)
+  - `src/server/Stations/StationUpgradeService.luau` — `UpgradeStation` RemoteFunction through `ValidatedRemote`; costs Essence per `StationConfig[name].Tiers[nextTier].UpgradeCost`, rejects past Tier 8. Verified live via a real simulated mouse click on the rendered Silo upgrade button: Essence dropped by exactly `56` and Silo's Tier went 1→2.
+- [x] Apply per-tier effects (output multiplier, slot increases)
+  - No new math needed — `ProductionService`/`AssignmentService` already read `profile.Stations[name].Tier` live (Phase 1/2), so mutating `Tier` was sufficient. Verified live: after upgrading Pasture to Tier 2, an isolated forage-rate measurement read exactly `2.300/sec` (`Power(1) × BaseForageRate(2) × OutputMult(1.15)`). After upgrading to Tier 3, a 3rd Forager assignment — previously rejected at 2 slots — succeeded immediately (3 slots at Tier 3).
+- [x] Hatchery: spend Essence → roll against the rarity odds (`EggConfig`/`RarityConfig`) → grant creature
+  - `src/server/Creatures/HatcheryService.luau` — `HatchEgg` RemoteFunction; weighted cumulative-bucket roll over `EggConfig[eggName].Odds`, then uniform pick among `CreatureConfig` entries of the rolled rarity. Verified live: hatching deducted the correct Essence per egg tier and granted real, correctly-typed creatures (confirmed via `GetPlayerState`); a 6th rapid hatch call was correctly rate-limited (`MaxCalls=5/sec`).
+- [x] Verify hatch odds match the spreadsheet (run a few thousand simulated rolls, check distribution)
+  - Re-ran the identical roll algorithm standalone against the real `EggConfig` (8,000 rolls × 3 egg tiers). All observed frequencies matched configured `Odds` within ~1 percentage point across all 5 rarities for `BasicEgg`/`RareEgg`/`EpicEgg`.
+- [x] Crude functional UI for: currencies, hatch button, station upgrade buttons, creature assignment
+  - `src/client/Hud.luau` — vanilla `Instance.new()` GUI (no Rojo/StarterGui path exists; no UI library installed), polling `GetPlayerState` every 1s. Verified live both by `screen_capture` (renders currency bar, hatch/upgrade/assign buttons with correct live values) and by an actual simulated mouse click on a rendered button driving a real `UpgradeStation` call end-to-end — not just direct remote invocation.
+- [x] First-time-user flow: spawn with free Mossling auto-assigned
+  - `PlayerDataService.grantStarterCreatureIfNew` now also inserts the new uid into `Stations.Pasture.AssignedCreatures` directly (trusted server-internal grant, bypasses the validated-remote path intentionally). Verified live on a wiped/fresh profile: the Mossling was already present in `Pasture.AssignedCreatures` on the very first `GetPlayerState` call after join, with production already flowing — zero client action required.
+  - **Soft-lock fix (verified live 2026-06-29):** playtesting surfaced that a fresh profile had no path to Essence — `grantStarterCreatureIfNew` added a Forager (Pasture) but nothing could convert Berries without a Refiner, and hatching (the only way to get one) costs Essence. Fix: `grantStarterCreatureIfNew` also sets `Currencies.Essence = EggConfig.BasicEgg.CostEssence` (derived from config, not hardcoded). `HatcheryService` gained a `HasHatchedBefore` flag (added to `ProfileTemplate` schema; `Reconcile()` backfills existing saves as `false`) and `pickGuaranteedStarterRefiner()` — the very first hatch ever, regardless of egg type, yields the Common Refiner filtered by affinity (currently Pebblepup, SpeciesId=2), not a random roll. Re-verified live on a DataStore-wiped profile: (1) Essence=20 on fresh join, exactly matching `EggConfig.BasicEgg.CostEssence`; (2) first hatch → Pebblepup every time; (3) Pebblepup assigned to Refinery → Essence accrued immediately; (4) three subsequent hatches (Tradefinch Common, Emberkit Uncommon, Burrowmole Uncommon) — all random, confirming the guarantee fired exactly once.
 
 **Exit gate (the important one):** A new player can hatch → assign → earn faster → upgrade → hatch again, unaided. **Playtest hard with placeholder art.** Validate onboarding pacing against the spreadsheet — especially time-to-second-creature. If the loop isn't compelling here, fix the *design/tuning* before adding any polish. Polish cannot rescue a loop that isn't fun raw.
 
@@ -105,25 +112,45 @@
 
 **Goal:** Make the validated loop *feel* good. Mobile is the primary target.
 
-- [ ] Production HUD readable at all aspect ratios
-- [ ] One-thumb assignment flow (tap creature → tap station), large tap targets
-- [ ] Hatch animation + reveal, rarity-tiered VFX
-- [ ] Number pops, resource-gain feedback, satisfying sounds
-- [ ] Station upgrade visual progression (the ranch visibly grows)
-- [ ] Collection Index / Bestiary UI
-- [ ] **Test on a low-end phone** early and repeatedly; budget parts and effects
+- [x] Production HUD readable at all aspect ratios
+  - **Verified live (2026-06-29).** `src/client/Hud.luau`: scale-width currency bar pinned to top (`UDim2.new(1,0,0,56)`), bottom tab bar (`Ranch`/`Creatures`/`Hatch`/`Bestiary`, `UDim2.new(1,0,0,64)`), content frame fills the remainder. Currency values, station cards, tier-progress bars, and upgrade buttons all rendered correctly at tested aspect ratios. User confirmed the menu looked good on mobile devices and clicking worked correctly.
+- [x] One-thumb assignment flow (tap creature → tap station), large tap targets
+  - **Verified live (2026-06-29).** `src/client/HudComponents/CreaturesPanel.luau`: tap a creature card (72px tall) → bottom sheet slides up with one 56px button per affinity-matching station + Unassign/Cancel → tap to commit. Two bugs caught and fixed during live testing: (1) all three station buttons were showing for every creature regardless of affinity — fixed with a `STATION_AFFINITY` filter applied in `openSheet()`; (2) tapping buttons only closed the sheet without assigning — root cause was `ZIndexBehavior.Global`: scrim at ZIndex=40 beat sheet buttons at default ZIndex=1 in the input hit-test; fixed with `button.ZIndex = 51`. User confirmed assignment works correctly.
+- [x] Hatch animation + reveal, rarity-tiered VFX
+  - **Verified live (2026-06-29).** `src/client/HudComponents/HatchReveal.luau`: full-screen scrim + card pop-in (Back easing), egg→"Hatched!" swap at 0.8s, rarity-tinted card color via `RarityColors`, tap-or-3s-timeout dismiss. User confirmed the hatch reveal animation worked.
+- [x] Number pops, resource-gain feedback, satisfying sounds
+  - **Verified live (2026-07-03).** `src/client/HudComponents/NumberPop.luau` spawns a rising/fading "+N" label per currency tick. Three UI sounds wired via `src/client/SoundPlayer.luau` (fire-and-forget transient `Sound` in `SoundService`) and `src/shared/Config/SoundConfig.luau` (swap IDs here to change sounds globally): hatch chime plays at the start of `HatchReveal.show()`; upgrade sound plays only when `UpgradeStation` returns `true`; currency-gain clink plays at most once every 3 seconds when any currency increases. User confirmed all sounds work correctly.
+- [x] Station upgrade visual progression (the ranch visibly grows)
+  - **Verified live (2026-07-03).** Two layers: (1) 2D — `RanchPanel.luau` tier-progress bars (from earlier); (2) 3D — a full per-player physical ranch. `ServerStorage.RanchPlotTemplate` (MCP-built, lives in the .rbxl, ~110 instances) holds the five station models whose decorative parts carry a `MinTier` attribute (1–8); `Workspace.Plots` holds 6 plot anchors facing the central spawn strip. `src/server/Plots/PlotService.luau` claims a free anchor per player on join, clones the template, stamps the owner's name on the gate sign, and teleports them to their gate. `src/server/Plots/StationVisualsService.luau` shows/hides tagged parts by comparing `MinTier` to the profile's station tiers (data-driven: a new tier visual is a Studio part + attribute, no code change); `StationUpgradeService` refreshes the station's visuals on every successful upgrade. Verified live: visible-part counts matched profile tiers exactly across all 5 stations on join; upgrading Hatchery T2→T3 revealed exactly the 3 heat-lamp parts and Silo T3→T4 added its 4th ring, both in real time through the real validated remote. Side fix this required: the HUD's opaque content frame covered the entire screen, so the ranch was never visible in play — tapping the active tab now closes the panel to show the world (reopen verified). Also fixed en route: tab buttons got names + explicit `LayoutOrder`/`SortOrder` after the runtime list layout was observed sorting by Name, which had scrambled the tab order.
+- [x] Collection Index / Bestiary UI
+  - **Verified live (2026-07-03), user signed off.** `src/client/HudComponents/BestiaryPanel.luau`: 3-column grid over the full `CreatureConfig` roster (12 entries), owned creatures shown with name/rarity color/affinity, undiscovered ones shown as a locked "???" placeholder, computed live from `GetPlayerState().Creatures`.
 
-**Exit gate:** The first 5 minutes feel responsive and rewarding on a mid/low-end mobile device.
+**Exit gate: REACHED (2026-07-03).** All Phase 4 items verified live; user playtested the 3D ranch plot and stations and signed off on the look. (Low-end physical-device testing moved to Phase 7.)
 
 ---
 
-## Phase 5 — Retention Systems
+## Phase 5.1 — Expeditions & Creature Presence
 
-**Goal:** Extend the curve. These depend on the core loop existing.
+**Goal:** Expeditions extend the curve, and creatures become visible inhabitants of the ranch instead of menu entries.
 
-- [ ] Daily rewards (escalating 7-day cycle, milestone payouts)
 - [ ] Exploration zone + timed expeditions (online and offline timers; Explorer affinity matters)
 - [ ] Expedition risk/reward (longer = better loot but ties up creatures)
+- [x] Create a system that lets a game designer hook a creature up to a 3D model that represents it (config-driven, no engineer needed per creature)
+  - **Verified live (2026-07-03).** Designer contract: drop a `Model` into `ReplicatedStorage.CreatureModels` (outside the Rojo tree, like `Remotes`) named after the creature's `Name` — or set the new optional `CreatureEntry.ModelName` override in `CreatureConfig` to share one model between species. `DefaultCreature` (a deliberately plain gray blob) is the fallback; verified live that hiding a model swaps in the fallback and restoring it swaps back, with a server warn each way. `RarityConfig` gained `DisplayScale` (Common 1.0 → Legendary 1.7) so rarity reads at a glance in 3D.
+- [x] Create placeholder 3D models for the creatures and hook them up to the above system
+  - **Done (2026-07-03).** All 12 creatures generated as AI meshes (MCP `generate_mesh`, ≤2500 tris each, ~3-stud bodies, consistent "stylized low-poly" prompt suffix) and stored in `ReplicatedStorage.CreatureModels` with PrimaryParts set. Only hiccup: Thornbeast's original prompt failed moderation ("thorny beast") and was reworded. Models live in the .rbxl, not git — the place file must be saved.
+- [x] Add a system that lets players actually see the creatures assigned to each station, using the above 3D models
+  - **Verified live (2026-07-03).** `src/server/Plots/CreatureDisplayService.luau` — stateless renderer (same shape as `StationVisualsService`): clones models into `plot.CreatureDisplays.<Station>` folders (outside the station model subtrees so the MinTier scan never touches them), arranged in a centered 6-stud row on an invisible `CreatureStand` part added to Pasture/Refinery/Market in the template, scaled by rarity, anchored/non-collide, tagged `CreatureDisplay` with `Uid`/`SpeciesId` attributes for future client polish. Refreshed from `PlotService` at plot spawn and from both `AssignmentService` handlers (refresh-all-three, since an assign can be a cross-station move). Verified live through the real remotes: creatures present at all 3 stations on join with feet flush to ground; Pasture→Refinery move in one call left no ghost; unassign despawned; rarity scaling visible (Legendary Aurelion clearly larger). Hatchery/Silo intentionally have no stands (not assignable).
+
+**Exit gate:** Expeditions run on real timers with meaningful risk/reward choices, and a player standing on their ranch can see which creatures are working which stations.
+
+---
+
+## Phase 5.2 — Retention Systems
+
+**Goal:** Give returning players a reason to come back today and a long-term goal. These depend on the core loop existing.
+
+- [ ] Daily rewards (escalating 7-day cycle, milestone payouts)
 - [ ] Rebirth / prestige (cost curve + compounding multiplier + prestige currency from `RebirthConfig`)
 - [ ] Prestige-only content hooks (station tier / creature skins / exclusive zone)
 - [ ] Collection-completion rewards
@@ -159,6 +186,9 @@
 **Analytics (do not skip — your tuning depends on it)**
 - [ ] Instrument: tutorial completion, time-to-second-creature, session length, sessions/day, rebirth conversion, ARPDAU, currency sources/sinks
 - [ ] Funnel events for the first-session milestones
+
+**Performance**
+- [ ] **Test on a low-end phone** (physical device); budget parts and effects — moved here from Phase 4 (2026-07-03), since it needs real hardware rather than the Studio emulator
 
 **Launch**
 - [ ] Soft-launch to a small audience

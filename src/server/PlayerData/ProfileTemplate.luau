@@ -44,6 +44,7 @@ export type Profile = {
 	Expeditions: ExpeditionState,
 	UnlockedZones: { string },
 	LastOffline: number,
+	HasHatchedBefore: boolean, -- gates the guaranteed-Refiner first hatch (see HatcheryService)
 }
 
 local function buildDefaultStations(): { [StationName]: StationRecord }
@@ -77,6 +78,7 @@ local Default: Profile = {
 	},
 	UnlockedZones = {},
 	LastOffline = 0,
+	HasHatchedBefore = false,
 }
 
 return {
