@@ -15,6 +15,7 @@ local ProfileTemplate = require(script.Parent.Parent.PlayerData.ProfileTemplate)
 local ValidatedRemote = require(script.Parent.Parent.Net.ValidatedRemote)
 local PlotService = require(script.Parent.Parent.Plots.PlotService)
 local CreatureDisplayService = require(script.Parent.Parent.Plots.CreatureDisplayService)
+local CreatureLocks = require(script.Parent.CreatureLocks)
 
 type Profile = ProfileTemplate.Profile
 
@@ -33,16 +34,6 @@ local function findCreatureConfig(speciesId: number): CreatureEntry?
 	return nil
 end
 
-local function removeFromAllStations(profile: Profile, uid: string)
-	for _, station in profile.Stations do
-		local index = table.find(station.AssignedCreatures, uid)
-		if index then
-			table.remove(station.AssignedCreatures, index)
-			return
-		end
-	end
-end
-
 type AssignArgs = { uid: string, stationName: StationName }
 
 local function validateAssign(player: Player, uid: any, stationName: any): (boolean, AssignArgs?)
@@ -58,6 +49,10 @@ local function validateAssign(player: Player, uid: any, stationName: any): (bool
 	local creatureRecord = profile.Creatures[uid]
 	if creatureRecord == nil then
 		return false -- ownership check: player doesn't have this creature
+	end
+
+	if CreatureLocks.IsOnExpedition(profile, uid) then
+		return false -- tied up until its expedition is claimed
 	end
 
 	local requiredAffinity = STATION_AFFINITY[stationName :: StationName]
@@ -117,10 +112,10 @@ function AssignmentService.Init()
 			if profile == nil then
 				return false
 			end
-			removeFromAllStations(profile, sanitized.uid)
+			CreatureLocks.RemoveFromAllStations(profile, sanitized.uid)
 			table.insert(profile.Stations[sanitized.stationName].AssignedCreatures, sanitized.uid)
 
-			-- An assign can also be a move (removeFromAllStations above), so refresh every
+			-- An assign can also be a move (RemoveFromAllStations above), so refresh every
 			-- assignable station's display rather than tracking which one it left.
 			local plot = PlotService.GetPlot(player)
 			if plot then
@@ -140,7 +135,7 @@ function AssignmentService.Init()
 			if profile == nil then
 				return false
 			end
-			removeFromAllStations(profile, sanitized.uid)
+			CreatureLocks.RemoveFromAllStations(profile, sanitized.uid)
 
 			local plot = PlotService.GetPlot(player)
 			if plot then

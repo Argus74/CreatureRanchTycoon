@@ -47,7 +47,11 @@ local function stationPower(stationName: StationName, profile: Profile): number
 	return total
 end
 
-local function siloCapacity(profile: Profile): number
+local ProductionService = {}
+
+-- Exported (not local) because expedition Berry rewards clamp against the same cap --
+-- the Silo must stay the single overflow dial for every Berries source.
+function ProductionService.SiloCapacity(profile: Profile): number
 	local tier = profile.Stations.Silo.Tier
 	return TuningConfig.BaseSiloCapacity * StationConfig.Silo.Tiers[tier].OutputMult
 end
@@ -60,7 +64,7 @@ end
 local function computeProduction(profile: Profile, dt: number)
 	-- 1. Forage: Pasture -> Berries, clamped to the Silo cap.
 	local forageAmount = stationPower("Pasture", profile) * TuningConfig.BaseForageRate * stationOutputMult("Pasture", profile) * dt
-	profile.Currencies.Berries = math.min(profile.Currencies.Berries + forageAmount, siloCapacity(profile))
+	profile.Currencies.Berries = math.min(profile.Currencies.Berries + forageAmount, ProductionService.SiloCapacity(profile))
 
 	-- 2. Refine: Refinery consumes available (post-clamp) Berries, produces Essence.
 	local refineCapacity = stationPower("Refinery", profile) * TuningConfig.BaseRefineThroughput * stationOutputMult("Refinery", profile) * dt
@@ -86,8 +90,6 @@ local function handleJoin(player: Player)
 
 	computeProduction(profile, elapsed)
 end
-
-local ProductionService = {}
 
 function ProductionService.Init()
 	TickService.RegisterHandler(function(_player: Player, profile: Profile, dt: number)

@@ -71,9 +71,10 @@ Locked to your spec. Resist scope creep here; depth comes from tuning, not more 
 - **3 resource types** (Berries, Essence, Coins — §3.2)
 - **5 upgrade stations** (§6)
 - **1 exploration zone** (§7)
-- **Daily rewards** (§8)
-- **Rebirth / prestige** (§9)
-- **Trading: NOT at launch** (designed in §10, shipped post-launch)
+- **Creature fusion / Star Levels** (§8 — the duplicate-creature sink)
+- **Daily rewards** (§9)
+- **Rebirth / prestige** (§10)
+- **Trading: NOT at launch** (designed in §11, shipped post-launch)
 
 ---
 
@@ -108,13 +109,13 @@ Each creature has a **rarity**, a **job affinity** (which station it's best at),
 
 | Station | Function | Upgrade effect |
 |---------|----------|----------------|
-| **Hatchery** | Spend Essence to hatch eggs into creatures | Faster hatch, better odds, more simultaneous eggs |
+| **Hatchery** | Spend Essence to hatch eggs into creatures; houses **Fusion** (§8) | Faster hatch, better odds, more simultaneous eggs |
 | **Pasture** | Where Forager creatures are assigned; produces Berries | More Forager slots, higher base Berry rate |
 | **Refinery** | Converts Berries → Essence; houses Refiner creatures | Better conversion ratio, more Refiner slots |
 | **Market** | Merchant creatures sell goods → Coins | Higher Coin payout, more Merchant slots |
 | **Silo (Storage)** | Caps how many resources you can bank | Raises storage cap (gates idle/offline overflow) |
 
-The Silo is deliberately a "boring" but essential upgrade — it forces the player to keep investing and creates the offline-earnings cap that's later monetizable (§11).
+The Silo is deliberately a "boring" but essential upgrade — it forces the player to keep investing and creates the offline-earnings cap that's later monetizable (§12).
 
 ---
 
@@ -129,13 +130,42 @@ A separate area where the player sends creatures on **timed expeditions** to fin
 
 ---
 
-## 8. Daily Rewards
+## 8. Creature Fusion (Star Levels)
+
+The sink for duplicate creatures — the answer to "what do I do with my ninth Pebblepup." The Hatchery and expeditions mint creatures indefinitely while station slots stay finite, so without a sink duplicates are dead pulls and the Hatchery loses its excitement. Fusion turns every duplicate into progress.
+
+**Core mechanic:**
+- Every creature has a **Star Level**, ★1–★5. Creatures hatch at ★1.
+- At the **Hatchery** (fusion is a Hatchery function — no sixth station), the player selects a kept creature and consumes duplicates *of the same species* to advance it one star. Consumed copies are **destroyed**.
+- Baseline copy costs (initial tuning values): ★2 = 1 copy, ★3 = 2, ★4 = 3, ★5 = 5 — 11 copies total to max a species.
+- Each fusion also costs a small **Essence fee** scaling with rarity (a second currency sink for economy health, §17).
+- All values (copies-per-star, per-star multiplier, Essence fees) live in a **FusionConfig** — data-driven like everything else (§14).
+
+**What stars do:**
+- Each star adds **+25% to base output** (★5 = 2× output).
+- **Explorers** (no base output) instead gain expedition Power per star, so every species benefits.
+- Stars multiply **both base output and trait percentages** (e.g. a ★3 Sunhare's +5% aura becomes +7.5%), so fusing a trait creature deepens the adjacency puzzle, not just raw throughput.
+- Design intent: a ★4 Common legitimately rivals a ★1 Rare. Rarity gates the *ceiling*; stars reward *investment*. This adds a new axis to the placement puzzle (pillar 1) and gives Commons lasting value.
+
+**Rules & guardrails:**
+- Only **idle** creatures can be consumed (not assigned to a station, not on an expedition) — no auto-unassignment. The fusion *target* may remain assigned; its output improves in place.
+- Server validates: species match, ownership of all creatures, idle status of consumed copies, Essence balance.
+- Stars reset on rebirth like all creature progress (§10).
+- If/when trading ships (§11), star level travels with the creature — starred creatures become the natural high-value trade goods. Fusion's copy-destruction also relieves duplicate pressure on the pre-trading economy, directly serving §11's dupe-risk concerns.
+
+**Player-facing loop:**
+- A duplicate hatch is never a dead pull — creature cards show star pips and fusion progress ("2/3 to next ★"), so every dupe reads as visible progress.
+- The first duplicate hatched triggers a one-line tutorial tooltip introducing fusion.
+
+---
+
+## 9. Daily Rewards
 
 Standard escalating 7-day cycle, looping with a richer payout every 7th day. Rewards should include Essence, a guaranteed egg, and on milestone days a chance at a Rare creature or exclusive cosmetic. Keep it simple — this is a retention checkbox, not a feature to over-design.
 
 ---
 
-## 9. Rebirth / Prestige
+## 10. Rebirth / Prestige
 
 Reset ranch progress (creatures, stations, resources) in exchange for a permanent **Prestige multiplier** and access to **prestige-only content** (a prestige station tier, prestige creature skins, an exclusive expedition zone).
 
@@ -145,13 +175,13 @@ Reset ranch progress (creatures, stations, resources) in exchange for a permanen
 
 ---
 
-## 10. Trading (Post-Launch — Designed, Not Shipped)
+## 11. Trading (Post-Launch — Designed, Not Shipped)
 
 Trading is the long-term retention and player-to-player value engine (the single strongest pattern on Roblox in 2026). Ship it as the first major update, not at launch — it needs a stable economy and anti-exploit foundation first.
 
 **Design requirements when it ships:**
 - Creature-for-creature and creature-for-currency trades via a **Trade Hub** zone.
-- A clear **rarity-based value indicator** to reduce scams (without hard-blocking trades).
+- A clear **rarity-based value indicator** to reduce scams (without hard-blocking trades). Star Level (§8) travels with the creature and factors into the value indicator — starred creatures are the premium trade goods.
 - A **mandatory two-sided confirmation** screen with a countdown to prevent last-second swap scams.
 - Server-authoritative trade validation; never trust the client on item ownership.
 - Consider a small Coin trade tax as a currency sink (economy health).
@@ -159,7 +189,7 @@ Trading is the long-term retention and player-to-player value engine (the single
 
 ---
 
-## 11. Monetization (Aspiration Model)
+## 12. Monetization (Aspiration Model)
 
 Sell convenience, luck, and cosmetics. Avoid hard pay-to-win gates.
 
@@ -184,7 +214,7 @@ Sell convenience, luck, and cosmetics. Avoid hard pay-to-win gates.
 
 ---
 
-## 12. Onboarding Pacing Targets (First Session Tuning)
+## 13. Onboarding Pacing Targets (First Session Tuning)
 
 Concrete targets to make the first 5 minutes addictive. Treat these as initial tuning values to playtest and adjust — the *shape* of the curve matters more than exact numbers.
 
@@ -203,7 +233,7 @@ The single most important metric here is **time-to-second-creature** — it shou
 
 ---
 
-## 13. Technical Architecture (Roblox)
+## 14. Technical Architecture (Roblox)
 
 Notes for implementation, oriented to a returning developer.
 
@@ -213,7 +243,7 @@ Notes for implementation, oriented to a returning developer.
   ```
   Profile = {
     Currencies = { Berries, Essence, Coins },
-    Creatures  = { [uid] = { species, rarity, traitState } },
+    Creatures  = { [uid] = { species, rarity, starLevel, traitState } },
     Stations   = { [stationId] = { tier, assignedCreatures = {} } },
     Rebirths   = number,
     PrestigeMult = number,
@@ -246,12 +276,12 @@ Notes for implementation, oriented to a returning developer.
 
 ---
 
-## 14. Live-Ops & Content Roadmap
+## 15. Live-Ops & Content Roadmap
 
 The game is designed for cheap, repeatable updates — lean into that.
 
 - **Launch (MVP):** §4 scope. Goal: validate the core loop and retention.
-- **Update 1 — Trading:** Trade Hub + anti-scam confirmation (§10). The big retention unlock.
+- **Update 1 — Trading:** Trade Hub + anti-scam confirmation (§11). The big retention unlock.
 - **Update 2 — First Seasonal Event:** limited-time event creature(s) + event currency + event expedition. Repeatable template for all future events.
 - **Update 3 — Second Plot / Biome:** spatial expansion + a new resource sub-loop.
 - **Ongoing:** rotating event creatures, new cosmetics, prestige-tier content. Event creatures drive both engagement spikes and trade-economy churn.
@@ -260,10 +290,10 @@ Because the underlying systems (creatures, stations, expeditions, eggs) are data
 
 ---
 
-## 15. Success Metrics (KPIs)
+## 16. Success Metrics (KPIs)
 
 - **D1 / D7 retention** — the primary health signals.
-- **Tutorial completion rate** — should be >80%; if not, fix onboarding pacing (§12).
+- **Tutorial completion rate** — should be >80%; if not, fix onboarding pacing (§13).
 - **Time-to-second-creature** — the leading churn predictor.
 - **Average session length** and **sessions/day** — expeditions should lift sessions/day.
 - **ARPDAU** — watch the cosmetic vs. consumable split; healthy games skew cosmetic over time.
@@ -271,22 +301,23 @@ Because the underlying systems (creatures, stations, expeditions, eggs) are data
 
 ---
 
-## 16. Risks & Mitigations
+## 17. Risks & Mitigations
 
 | Risk | Mitigation |
 |------|-----------|
 | Duplication exploit destroys economy | Session-locked saves, server authority, delay trading until audited |
 | Reads as "just another pet sim" | Lead all marketing with the *assignment/optimization* hook; make adjacency traits visible early |
-| Onboarding too slow → churn | Hit the §12 pacing targets; obsess over time-to-second-creature |
+| Onboarding too slow → churn | Hit the §13 pacing targets; obsess over time-to-second-creature |
 | Mobile performance | Test low-end devices early; budget part counts and effects |
 | Trend chases the theme | The systems are theme-agnostic; reskin events without rebuilding the loop |
 | Economy inflation over time | Build currency sinks (cosmetics, trade tax, prestige costs) from the start |
 
 ---
 
-## 17. Open Questions (To Resolve Before Build)
+## 18. Open Questions (To Resolve Before Build)
 
 - Exact rarity hatch-odds table and Essence costs per egg tier.
+- Fusion tuning (§8): copies-per-star curve, per-star output/trait multiplier, and Essence fees per rarity.
 - Number of station tiers at launch (recommend 5–8 per station for a satisfying early curve).
 - Offline earnings cap baseline (and the gamepass-boosted cap).
 - Visual/art direction for creatures — cohesive "nature spirit" theme vs. broader variety.

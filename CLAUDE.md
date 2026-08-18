@@ -9,6 +9,9 @@ data model directly, and those edits are NOT written back to disk — so any
 MCP edit to a Rojo-managed script is invisible to git and gets overwritten
 the next time Rojo syncs. Respect the boundary below.
 
+All coding tasks should be delegated to an Opus 4.8 subagent. All design/
+architecture tasks should be delegated to Fable 5.
+
 ## The boundary (most important section)
 
 **Code → files only.** Every Script / LocalScript / ModuleScript belongs to

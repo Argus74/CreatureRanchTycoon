@@ -1,45 +1,17 @@
 --!strict
 -- Spend Essence -> roll an egg's rarity odds -> grant a creature of that rarity (Phase 3).
--- rollRarity/pickCreatureOfRarity are pure functions over config data only (no profile
--- dependency), so a verification pass can re-run the identical algorithm standalone
--- against the real EggConfig/CreatureConfig without needing the live server module.
-
-local HttpService = game:GetService("HttpService")
+-- The roll/grant primitives live in CreatureRollHelpers (shared with expedition rewards);
+-- only the egg-specific flow and the guaranteed-starter rule live here.
 
 local Config = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config")
 local CreatureConfig = require(Config:WaitForChild("CreatureConfig"))
 local EggConfig = require(Config:WaitForChild("EggConfig"))
-local RarityConfig = require(Config:WaitForChild("RarityConfig"))
 type EggName = EggConfig.EggName
 type CreatureEntry = CreatureConfig.CreatureEntry
-type RarityName = RarityConfig.RarityName
 
 local PlayerDataService = require(script.Parent.Parent.PlayerData.PlayerDataService)
 local ValidatedRemote = require(script.Parent.Parent.Net.ValidatedRemote)
-
-local RARITY_ORDER: { RarityName } = { "Common", "Uncommon", "Rare", "Epic", "Legendary" }
-
-local function rollRarity(eggName: EggName): RarityName
-	local roll = math.random()
-	local cumulative = 0
-	for _, rarity in RARITY_ORDER do
-		cumulative += EggConfig[eggName].Odds[rarity]
-		if roll < cumulative then
-			return rarity
-		end
-	end
-	return RARITY_ORDER[#RARITY_ORDER] -- float-rounding fallback
-end
-
-local function pickCreatureOfRarity(rarity: RarityName): CreatureEntry
-	local matches = {}
-	for _, entry in CreatureConfig do
-		if entry.Rarity == rarity then
-			table.insert(matches, entry)
-		end
-	end
-	return matches[math.random(1, #matches)]
-end
+local CreatureRollHelpers = require(script.Parent.CreatureRollHelpers)
 
 -- Bootstrap fix: a fresh player is granted exactly enough Essence for one egg (see
 -- PlayerDataService) but owns no Refiner, so without this guarantee they could roll a
@@ -95,16 +67,11 @@ function HatcheryService.Init()
 				creature = pickGuaranteedStarterRefiner()
 				profile.HasHatchedBefore = true
 			else
-				local rarity = rollRarity(sanitized.EggName)
-				creature = pickCreatureOfRarity(rarity)
+				local rarity = CreatureRollHelpers.RollRarity(EggConfig[sanitized.EggName].Odds)
+				creature = CreatureRollHelpers.PickCreatureOfRarity(rarity)
 			end
 
-			local uid = HttpService:GenerateGUID(false)
-			profile.Creatures[uid] = {
-				SpeciesId = creature.Id,
-				Rarity = creature.Rarity,
-				TraitState = {},
-			}
+			local uid = CreatureRollHelpers.GrantCreature(profile, creature)
 
 			return { Uid = uid, SpeciesId = creature.Id, Rarity = creature.Rarity }
 		end

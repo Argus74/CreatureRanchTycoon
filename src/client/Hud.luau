@@ -13,6 +13,7 @@ local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local RanchPanel = require(script.Parent.HudComponents.RanchPanel)
 local CreaturesPanel = require(script.Parent.HudComponents.CreaturesPanel)
 local HatchPanel = require(script.Parent.HudComponents.HatchPanel)
+local ExplorePanel = require(script.Parent.HudComponents.ExplorePanel)
 local BestiaryPanel = require(script.Parent.HudComponents.BestiaryPanel)
 local NumberPop = require(script.Parent.HudComponents.NumberPop)
 local SoundPlayer = require(script.Parent.SoundPlayer)
@@ -29,7 +30,7 @@ local CURRENCY_COLORS: { [string]: Color3 } = {
 	Coins = Color3.fromRGB(245, 200, 60),
 }
 
-local TABS = { "Ranch", "Creatures", "Hatch", "Bestiary" }
+local TABS = { "Ranch", "Creatures", "Hatch", "Explore", "Bestiary" }
 
 local Hud = {}
 
@@ -108,6 +109,7 @@ function Hud.Init()
 		Ranch = RanchPanel.new(content),
 		Creatures = CreaturesPanel.new(content),
 		Hatch = HatchPanel.new(content, screenGui),
+		Explore = ExplorePanel.new(content),
 		Bestiary = BestiaryPanel.new(content),
 	}
 

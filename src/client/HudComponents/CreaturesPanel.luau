@@ -154,7 +154,7 @@ function CreaturesPanel.new(parent: Instance)
 		sheet.Visible = true
 	end
 
-	local function makeRow(layoutOrder: number, uid: string, displayName: string, rarity: string, affinity: string?, assignment: string?)
+	local function makeRow(layoutOrder: number, uid: string, displayName: string, rarity: string, affinity: string?, assignment: string?, onExpedition: boolean)
 		local row = Instance.new("TextButton")
 		row.Size = UDim2.new(1, 0, 0, ROW_HEIGHT)
 		row.LayoutOrder = layoutOrder
@@ -189,13 +189,20 @@ function CreaturesPanel.new(parent: Instance)
 		subLabel.Position = UDim2.new(0, 16, 0, 36)
 		subLabel.BackgroundTransparency = 1
 		subLabel.TextXAlignment = Enum.TextXAlignment.Left
-		subLabel.Text = string.format("%s -- %s", affinity or "Hybrid", assignment and ("@ " .. assignment) or "unassigned")
-		subLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+		local status = if onExpedition
+			then "on expedition"
+			elseif assignment then "@ " .. assignment
+			else "unassigned"
+		subLabel.Text = string.format("%s -- %s", affinity or "Hybrid", status)
+		subLabel.TextColor3 = if onExpedition then Color3.fromRGB(150, 200, 255) else Color3.fromRGB(200, 200, 200)
 		subLabel.Font = Enum.Font.Gotham
 		subLabel.TextScaled = true
 		subLabel.Parent = row
 
 		row.Activated:Connect(function()
+			if onExpedition then
+				return -- tied up until its expedition is claimed; no assignment sheet
+			end
 			openSheet(uid, displayName, affinity)
 		end)
 
@@ -219,7 +226,7 @@ function CreaturesPanel.new(parent: Instance)
 		local order = 0
 		for uid, creature in state.Creatures do
 			order += 1
-			makeRow(order, uid, creature.Name or "Unknown", creature.Rarity, creature.Affinity, assignedStationByUid[uid])
+			makeRow(order, uid, creature.Name or "Unknown", creature.Rarity, creature.Affinity, assignedStationByUid[uid], creature.OnExpedition == true)
 		end
 
 		if sheetOpen and sheetUid and state.Creatures[sheetUid] == nil then

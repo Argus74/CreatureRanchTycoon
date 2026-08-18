@@ -25,8 +25,17 @@ export type DailyStreak = {
 	Day: number,
 }
 
+export type ActiveExpedition = {
+	ExpeditionId: string, -- ExpeditionConfig key; doubles as the Active table key (one run per type)
+	CreatureUids: { string },
+	StartTime: number, -- os.time()
+	-- StartTime + Duration / (1 + Σ Power(Explorer|Hybrid sent) × TuningConfig.BaseExploreSpeedBonus),
+	-- baked at start so offline completion is a pure wall-clock check, immune to config retunes.
+	EndTime: number,
+}
+
 export type ExpeditionState = {
-	Active: { [string]: any }, -- expedition shape is designed in Phase 5
+	Active: { [string]: ActiveExpedition }, -- keyed by ExpeditionId
 }
 
 export type Profile = {

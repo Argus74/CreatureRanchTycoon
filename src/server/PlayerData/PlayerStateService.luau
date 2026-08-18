@@ -10,6 +10,7 @@ type CreatureEntry = CreatureConfig.CreatureEntry
 
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local ValidatedRemote = require(script.Parent.Parent.Net.ValidatedRemote)
+local CreatureLocks = require(script.Parent.Parent.Creatures.CreatureLocks)
 
 local function findCreatureConfig(speciesId: number): CreatureEntry?
 	for _, entry in CreatureConfig do
@@ -54,6 +55,21 @@ function PlayerStateService.Init()
 				Rarity = record.Rarity,
 				Name = creatureConfig and creatureConfig.Name,
 				Affinity = creatureConfig and creatureConfig.Affinity,
+				OnExpedition = CreatureLocks.IsOnExpedition(profile, uid),
+			}
+		end
+
+		-- RemainingSeconds/Ready are server-computed so the client never does os.time()
+		-- clock math against server wall-clock skew.
+		local now = os.time()
+		local expeditions = {}
+		for expeditionId, run in profile.Expeditions.Active do
+			expeditions[expeditionId] = {
+				ExpeditionId = run.ExpeditionId,
+				CreatureUids = run.CreatureUids,
+				EndTime = run.EndTime,
+				RemainingSeconds = math.max(0, run.EndTime - now),
+				Ready = now >= run.EndTime,
 			}
 		end
 
@@ -61,6 +77,7 @@ function PlayerStateService.Init()
 			Currencies = profile.Currencies,
 			Stations = stations,
 			Creatures = creatures,
+			Expeditions = expeditions,
 		}
 	end)
 end

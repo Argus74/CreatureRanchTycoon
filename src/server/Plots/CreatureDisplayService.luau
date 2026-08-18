@@ -1,26 +1,18 @@
 --!strict
 -- Renders a player's assigned creatures as 3D models at their plot's stations (Phase 5.1:
 -- creatures become visible inhabitants of the ranch). Stateless like StationVisualsService:
--- callers pass the plot + profile; nothing is cached here.
+-- callers pass the plot + profile; nothing is cached here. Model lookup/fallback/clone
+-- hygiene lives in CreatureModelResolver (shared with the exploration zone display); this
+-- module owns only station-row placement.
 --
--- Designer contract (no code changes needed per creature):
---   * Display models live in ReplicatedStorage.CreatureModels (outside the Rojo tree, like
---     Remotes). A creature uses the Model whose name matches CreatureEntry.ModelName (or
---     CreatureEntry.Name when ModelName is unset); "DefaultCreature" is the fallback.
---   * Each assignable station model in RanchPlotTemplate holds an invisible part named
---     "CreatureStand", top flush with ground, front facing the plot walkway. Assigned
---     creatures line up in a centered row along its right axis.
--- Every missing asset degrades to a warn, so code can ship before assets exist.
+-- Designer contract: each assignable station model in RanchPlotTemplate holds an invisible
+-- part named "CreatureStand", top flush with ground, front facing the plot walkway.
+-- Assigned creatures line up in a centered row along its right axis. Missing assets
+-- degrade to a warn, so code can ship before assets exist.
 
-local CollectionService = game:GetService("CollectionService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-
-local Config = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")
-local CreatureConfig = require(Config:WaitForChild("CreatureConfig"))
-local RarityConfig = require(Config:WaitForChild("RarityConfig"))
 local ProfileTemplate = require(script.Parent.Parent.PlayerData.ProfileTemplate)
+local CreatureModelResolver = require(script.Parent.Parent.Creatures.CreatureModelResolver)
 
-type CreatureEntry = CreatureConfig.CreatureEntry
 type CreatureRecord = ProfileTemplate.CreatureRecord
 type Profile = ProfileTemplate.Profile
 
@@ -29,7 +21,6 @@ type Profile = ProfileTemplate.Profile
 local ASSIGNABLE_STATIONS = { "Pasture", "Refinery", "Market" }
 
 local SPACING = 6 -- studs between creatures in a station's display row
-local DISPLAY_TAG = "CreatureDisplay"
 
 local warnedOnce: { [string]: boolean } = {}
 local function warnOnce(key: string, message: string)
@@ -37,35 +28,6 @@ local function warnOnce(key: string, message: string)
 		warnedOnce[key] = true
 		warn(message)
 	end
-end
-
-local function findCreatureConfig(speciesId: number): CreatureEntry?
-	for _, entry in CreatureConfig do
-		if entry.Id == speciesId then
-			return entry
-		end
-	end
-	return nil
-end
-
-local function findModelTemplate(entry: CreatureEntry): Model?
-	local modelsFolder = ReplicatedStorage:FindFirstChild("CreatureModels")
-	if modelsFolder == nil then
-		warnOnce("CreatureModels", "CreatureDisplayService: ReplicatedStorage.CreatureModels is missing; creature displays disabled")
-		return nil
-	end
-
-	local modelName = entry.ModelName or entry.Name
-	local model = modelsFolder:FindFirstChild(modelName)
-	if model == nil or not model:IsA("Model") then
-		warnOnce("model:" .. modelName, `CreatureDisplayService: no model "{modelName}" in CreatureModels; using DefaultCreature`)
-		model = modelsFolder:FindFirstChild("DefaultCreature")
-	end
-	if model == nil or not model:IsA("Model") then
-		warnOnce("DefaultCreature", "CreatureDisplayService: DefaultCreature fallback model is missing")
-		return nil
-	end
-	return model :: Model
 end
 
 -- Clones live under plot.CreatureDisplays.<StationName>, deliberately OUTSIDE the station
@@ -107,30 +69,10 @@ function CreatureDisplayService.RefreshStation(
 	local count = #assignedUids
 	for index, uid in assignedUids do
 		local record = creatures[uid]
-		local entry = record and findCreatureConfig(record.SpeciesId)
-		if entry == nil then
-			warnOnce("species:" .. tostring(record and record.SpeciesId), "CreatureDisplayService: unknown SpeciesId; skipping a creature display")
+		local clone = record and CreatureModelResolver.BuildDisplayClone(uid, record)
+		if clone == nil then
 			continue
 		end
-
-		local template = findModelTemplate(entry)
-		if template == nil then
-			continue
-		end
-
-		local clone = template:Clone()
-		clone.Name = entry.Name
-		clone:SetAttribute("Uid", uid)
-		clone:SetAttribute("SpeciesId", entry.Id)
-		CollectionService:AddTag(clone, DISPLAY_TAG)
-		for _, descendant in clone:GetDescendants() do
-			if descendant:IsA("BasePart") then
-				descendant.Anchored = true
-				descendant.CanCollide = false
-				descendant.CanQuery = false
-			end
-		end
-		clone:ScaleTo(RarityConfig[entry.Rarity].DisplayScale)
 
 		-- Centered row along the stand's right axis; the stand's front faces the plot
 		-- walkway at build time, so the clone inherits a correct facing for free.
